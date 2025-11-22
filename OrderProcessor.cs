@@ -33,41 +33,51 @@ namespace PZ_8_TEST
         private readonly IDatabase _database;
         private readonly IEmailService _emailService;
 
-        public OrderProcessor(IDatabase database, IEmailService
-    emailService)
+        private const decimal EmailNotificationThreshold = 100m;
+
+        public OrderProcessor(IDatabase database, IEmailService emailService)
         {
-            _database = database;
-            _emailService = emailService;
+            _database = database ?? throw new ArgumentNullException(nameof(database));
+            _emailService = emailService ?? throw new ArgumentNullException(nameof(emailService));
         }
 
         public bool ProcessOrder(Order order)
         {
-            if (order == null) throw new
-    ArgumentNullException(nameof(order));
+            if (order == null) throw new ArgumentNullException(nameof(order));
             if (order.TotalAmount <= 0) return false;
 
-            if (!_database.IsConnected)
-            {
-                _database.Connect();
-            }
+            EnsureDatabaseConnection();
 
             try
             {
                 _database.Save(order);
-                // Отправляем email только если сумма заказа > 100 
-                if (order.TotalAmount > 100)
-                {
 
+                if (ShouldSendConfirmationEmail(order.TotalAmount))
+                {
                     _emailService.SendOrderConfirmation(order.CustomerEmail, order.Id);
                 }
+
                 order.IsProcessed = true;
                 return true;
             }
             catch (Exception)
             {
-               
+                // Здесь предусмотрено место для логирования (ILogger)
                 return false;
             }
+        }
+        
+        private void EnsureDatabaseConnection()
+        {
+            if (!_database.IsConnected)
+            {
+                _database.Connect();
+            }
+        }
+
+        private bool ShouldSendConfirmationEmail(decimal amount)
+        {
+            return amount > EmailNotificationThreshold;
         }
     }
 
